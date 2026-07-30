@@ -670,7 +670,7 @@ function renderSistemasDashboard(){
   const naoAtribuidos = techCounts['Não atribuído'] || 0;
 
   document.getElementById('sistemasStats').innerHTML = `
-    <div class="stat-card hero"><div class="num">${total}</div><div class="lbl">Total de chamados</div></div>
+    <div class="stat-card hero"><div class="num">${total}</div><div class="lbl">Total de chamados abertos hoje</div></div>
     <div class="stat-card"><div class="num">${techEntries.filter(e=>e[0]!=='Não atribuído').length}</div><div class="lbl">Técnicos ativos</div></div>
     <div class="stat-card"><div class="num">${naoAtribuidos}</div><div class="lbl">Sem técnico</div></div>
     <div class="stat-card"><div class="num">${statusCounts['Novo']||0}</div><div class="lbl">Novos</div></div>
@@ -745,7 +745,7 @@ function renderSistemasTable(){
 function renderDevDashboard(){
   const total = devData.length;
   document.getElementById('devStats').innerHTML = `
-    <div class="stat-card hero hero-dev"><div class="num">${total}</div><div class="lbl">Total de chamados</div></div>
+    <div class="stat-card hero hero-dev"><div class="num">${total}</div><div class="lbl">Total de chamados ABERTOS HOJE</div></div>
     <div class="stat-card"><div class="num" id="devStatAssigned">0</div><div class="lbl">Com técnico</div></div>
     <div class="stat-card"><div class="num" id="devStatDone">0</div><div class="lbl">Concluídos</div></div>
     <div class="stat-card"><div class="num" id="devStatPending">${total}</div><div class="lbl">Pendentes</div></div>
