@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Painel de Chamados WAP</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
   :root{
     --bg: #0f1720;
@@ -187,6 +188,21 @@
   .progress-fill { height:100%; background: linear-gradient(90deg, var(--dev-dim), var(--dev)); }
 
   footer.hint { text-align:center; color: var(--text-dim); font-size:11.5px; margin-top:24px; }
+
+  .sync-badge {
+    display:inline-flex; align-items:center; gap:6px; font-size:11.5px; font-family: var(--font-mono);
+    padding:5px 11px; border-radius:20px; border:1px solid var(--border); background: var(--panel-2); color: var(--text-dim);
+  }
+  .sync-dot { width:7px; height:7px; border-radius:50%; background: var(--text-dim); }
+  .sync-badge.ok .sync-dot { background: var(--ok); box-shadow:0 0 6px var(--ok); }
+  .sync-badge.err .sync-dot { background: var(--danger); }
+  .sync-badge.pending .sync-dot { background: #d9a544; }
+
+  .config-banner {
+    background: #3a2a12; border:1px solid #6b4a1e; color:#ffd98a; padding:14px 18px; border-radius: var(--radius);
+    margin-bottom:18px; font-size:13px; line-height:1.5;
+  }
+  .config-banner code { background:#241a0c; padding:1px 6px; border-radius:4px; font-family: var(--font-mono); }
 </style>
 </head>
 <body>
@@ -200,10 +216,17 @@
         <span>Importação diária &middot; GLPI</span>
       </div>
     </div>
-    <div class="tabs">
-      <button class="tab-btn active sistemas" id="tabBtnSistemas" onclick="switchTab('sistemas')">🖥️ Sistemas</button>
-      <button class="tab-btn dev" id="tabBtnDev" onclick="switchTab('dev')">🛠️ Desenvolvimento</button>
+    <div style="display:flex; align-items:center; gap:12px;">
+      <span class="sync-badge" id="syncBadge"><span class="sync-dot"></span><span id="syncBadgeText">conectando...</span></span>
+      <div class="tabs">
+        <button class="tab-btn active sistemas" id="tabBtnSistemas" onclick="switchTab('sistemas')">🖥️ Sistemas</button>
+        <button class="tab-btn dev" id="tabBtnDev" onclick="switchTab('dev')">🛠️ Desenvolvimento</button>
+      </div>
     </div>
+  </div>
+
+  <div class="config-banner" id="configBanner" style="display:none;">
+    ⚠️ <b>Supabase não configurado.</b> Os dados só ficam salvos neste navegador (não aparecem para outras pessoas). Edite as constantes <code>SUPABASE_URL</code> e <code>SUPABASE_ANON_KEY</code> no início do &lt;script&gt; do arquivo HTML com as credenciais do seu projeto Supabase.
   </div>
 
   <!-- SISTEMAS PANEL -->
@@ -341,12 +364,108 @@
 </div>
 
 <script>
+/* ============ CONFIGURAÇÃO SUPABASE ============
+   1. Crie uma conta gratuita em https://supabase.com e um novo projeto.
+   2. No SQL Editor do projeto, rode:
+
+      create table dashboard_data (
+        key text primary key,
+        data jsonb not null default '[]'::jsonb,
+        updated_at timestamptz not null default now()
+      );
+      alter table dashboard_data enable row level security;
+      create policy "public read" on dashboard_data for select using (true);
+      create policy "public insert" on dashboard_data for insert with check (true);
+      create policy "public update" on dashboard_data for update using (true);
+      alter publication supabase_realtime add table dashboard_data;
+
+   3. Em Project Settings > API, copie "Project URL" e "anon public" key abaixo.
+=================================================== */
+const SUPABASE_URL = 'https://bhrasanrwwyfuffhiqgt.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJocmFzYW5yd3d5ZnVmZmhpcWd0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU0NDkwMzUsImV4cCI6MjEwMTAyNTAzNX0.gNrT8lEgdYOALmK6QrAjFfetIB1Zdsnz2I967xMRYpY';
+
 let sistemasData = [];
 let devData = []; // {id, titulo, requerente, prioridade, status, descResumo, tecnico, ok}
 let sistemasClosedData = [];
 let devClosedData = [];
 
 const TICKET_URL_BASE = 'https://sd.wap.com.br/front/ticket.form.php?id=';
+
+let sb = null;
+const supabaseConfigured = SUPABASE_URL.startsWith('http') && SUPABASE_ANON_KEY.length > 20;
+
+function setSyncBadge(state, text){
+  const badge = document.getElementById('syncBadge');
+  badge.className = 'sync-badge ' + state;
+  document.getElementById('syncBadgeText').textContent = text;
+}
+
+async function initSupabase(){
+  if(!supabaseConfigured){
+    document.getElementById('configBanner').style.display = 'block';
+    setSyncBadge('err', 'somente local');
+    return;
+  }
+  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  setSyncBadge('pending', 'sincronizando...');
+  await loadAllFromSupabase();
+  setSyncBadge('ok', 'sincronizado');
+
+  sb.channel('dashboard_data_changes')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'dashboard_data' }, (payload) => {
+      applyRemoteRow(payload.new);
+    })
+    .subscribe();
+}
+
+async function loadAllFromSupabase(){
+  const { data, error } = await sb.from('dashboard_data').select('*');
+  if(error){ setSyncBadge('err', 'erro ao carregar'); console.error(error); return; }
+  (data || []).forEach(row => applyRemoteRow(row, true));
+}
+
+function applyRemoteRow(row, initial){
+  if(!row || !row.key) return;
+  const payload = row.data || [];
+  if(row.key === 'sistemas'){
+    sistemasData = payload;
+    if(sistemasData.length){
+      document.getElementById('sistemasEmpty').style.display = 'none';
+      document.getElementById('sistemasContent').style.display = 'block';
+      renderSistemasDashboard();
+    }
+  } else if(row.key === 'dev'){
+    devData = payload;
+    if(devData.length){
+      document.getElementById('devEmpty').style.display = 'none';
+      document.getElementById('devContent').style.display = 'block';
+      renderDevDashboard();
+    }
+  } else if(row.key === 'sistemasClosed'){
+    sistemasClosedData = payload;
+    if(sistemasClosedData.length){
+      document.getElementById('sistemasClosedContent').style.display = 'block';
+      renderClosedChart(sistemasClosedData, 'sistemasClosedChart', 'sistemasClosedTotalTag');
+    }
+  } else if(row.key === 'devClosed'){
+    devClosedData = payload;
+    if(devClosedData.length){
+      document.getElementById('devClosedContent').style.display = 'block';
+      renderClosedChart(devClosedData, 'devClosedChart', 'devClosedTotalTag');
+    }
+  }
+  if(!initial) setSyncBadge('ok', 'atualizado agora');
+}
+
+async function saveToSupabase(key, data){
+  if(!sb) return;
+  setSyncBadge('pending', 'salvando...');
+  const { error } = await sb.from('dashboard_data').upsert({ key, data, updated_at: new Date().toISOString() });
+  if(error){ setSyncBadge('err', 'erro ao salvar'); console.error(error); return; }
+  setSyncBadge('ok', 'sincronizado');
+}
+
+document.addEventListener('DOMContentLoaded', initSupabase);
 
 function switchTab(tab){
   document.getElementById('panelSistemas').classList.toggle('active', tab==='sistemas');
@@ -429,6 +548,7 @@ function handleImport(evt, kind){
       document.getElementById('sistemasEmpty').style.display = 'none';
       document.getElementById('sistemasContent').style.display = 'block';
       renderSistemasDashboard();
+      saveToSupabase('sistemas', sistemasData);
 
     } else if(kind === 'dev'){
       devData = parsed.map(p => ({...p, descResumo: extractDescricao(p.descRaw), tecnico: '', ok: false}));
@@ -436,18 +556,21 @@ function handleImport(evt, kind){
       document.getElementById('devEmpty').style.display = 'none';
       document.getElementById('devContent').style.display = 'block';
       renderDevDashboard();
+      saveToSupabase('dev', devData);
 
     } else if(kind === 'sistemasClosed'){
       sistemasClosedData = parsed;
       document.getElementById('sistemasClosedMeta').innerHTML = `<b style="color:var(--ok)">${parsed.length} chamados fechados</b> importados de <b>${escapeHtml(file.name)}</b> em ${new Date().toLocaleString('pt-BR')}`;
       document.getElementById('sistemasClosedContent').style.display = 'block';
       renderClosedChart(sistemasClosedData, 'sistemasClosedChart', 'sistemasClosedTotalTag');
+      saveToSupabase('sistemasClosed', sistemasClosedData);
 
     } else if(kind === 'devClosed'){
       devClosedData = parsed;
       document.getElementById('devClosedMeta').innerHTML = `<b style="color:var(--ok)">${parsed.length} chamados fechados</b> importados de <b>${escapeHtml(file.name)}</b> em ${new Date().toLocaleString('pt-BR')}`;
       document.getElementById('devClosedContent').style.display = 'block';
       renderClosedChart(devClosedData, 'devClosedChart', 'devClosedTotalTag');
+      saveToSupabase('devClosed', devClosedData);
     }
   });
 }
@@ -643,11 +766,13 @@ function setDevTech(id, value){
   const item = devData.find(d => d.id === id);
   if(item) item.tecnico = value;
   updateDevStats();
+  saveToSupabase('dev', devData);
 }
 function setDevOk(id, value){
   const item = devData.find(d => d.id === id);
   if(item) item.ok = value;
   renderDevTable();
+  saveToSupabase('dev', devData);
 }
 
 function truncate(str, n){
