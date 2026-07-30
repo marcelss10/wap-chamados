@@ -324,6 +324,10 @@
     <div id="devContent" style="display:none;">
       <div class="stat-grid" id="devStats"></div>
       <div class="card" style="margin-bottom:20px;">
+        <h3>Em desenvolvimento agora por técnico <span class="total-tag" id="devInProgressTotalTag">0 no total</span></h3>
+        <div class="closed-grid" id="devInProgressChart"></div>
+      </div>
+      <div class="card" style="margin-bottom:20px;">
         <h3>Progresso do dia</h3>
         <div class="progress-wrap">
           <div class="progress-track"><div class="progress-fill" id="devProgressFill" style="width:0%"></div></div>
@@ -670,7 +674,7 @@ function renderSistemasDashboard(){
   const naoAtribuidos = techCounts['Não atribuído'] || 0;
 
   document.getElementById('sistemasStats').innerHTML = `
-    <div class="stat-card hero"><div class="num">${total}</div><div class="lbl">Total de chamados abertos hoje</div></div>
+    <div class="stat-card hero"><div class="num">${total}</div><div class="lbl">Total de chamados</div></div>
     <div class="stat-card"><div class="num">${techEntries.filter(e=>e[0]!=='Não atribuído').length}</div><div class="lbl">Técnicos ativos</div></div>
     <div class="stat-card"><div class="num">${naoAtribuidos}</div><div class="lbl">Sem técnico</div></div>
     <div class="stat-card"><div class="num">${statusCounts['Novo']||0}</div><div class="lbl">Novos</div></div>
@@ -745,12 +749,30 @@ function renderSistemasTable(){
 function renderDevDashboard(){
   const total = devData.length;
   document.getElementById('devStats').innerHTML = `
-    <div class="stat-card hero hero-dev"><div class="num">${total}</div><div class="lbl">Total de chamados ABERTOS HOJE</div></div>
+    <div class="stat-card hero hero-dev"><div class="num">${total}</div><div class="lbl">Total de chamados</div></div>
     <div class="stat-card"><div class="num" id="devStatAssigned">0</div><div class="lbl">Com técnico</div></div>
     <div class="stat-card"><div class="num" id="devStatDone">0</div><div class="lbl">Concluídos</div></div>
     <div class="stat-card"><div class="num" id="devStatPending">${total}</div><div class="lbl">Pendentes</div></div>
   `;
   renderDevTable();
+}
+
+function renderDevInProgressChart(){
+  const counts = {};
+  devData.forEach(d => {
+    const t = d.tecnico && d.tecnico.trim();
+    if(t && !d.ok) counts[t] = (counts[t]||0)+1;
+  });
+  const entries = Object.entries(counts).sort((a,b)=>b[1]-a[1]);
+  const total = entries.reduce((s,[,c])=>s+c,0);
+  document.getElementById('devInProgressTotalTag').textContent = `${total} no total`;
+  document.getElementById('devInProgressChart').innerHTML = entries.map(([name,count]) => `
+    <div class="closed-card" style="border-color: var(--dev-dim);">
+      <span class="cnum" style="color: var(--dev);">${count}</span>
+      <span class="cname" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
+      <span class="clbl">em desenvolvimento</span>
+    </div>
+  `).join('') || `<div style="color:var(--text-dim); font-size:13px;">Nenhum chamado com técnico atribuído ainda.</div>`;
 }
 
 function updateDevStats(){
@@ -767,6 +789,7 @@ function updateDevStats(){
   const pct = total ? Math.round(done/total*100) : 0;
   document.getElementById('devProgressFill').style.width = pct + '%';
   document.getElementById('devProgressLabel').textContent = `${done} / ${total} OK`;
+  renderDevInProgressChart();
 }
 
 function renderDevTable(){
