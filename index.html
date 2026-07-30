@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Painel de Chamados WAP</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+  :root{
+    --bg: #0f1720;
+    --panel: #16212c;
+    --panel-2: #1c2b38;
+    --border: #263646;
+    --text: #e7edf2;
+    --text-dim: #8fa3b3;
+    --sistemas: #4fb3bf;
+    --sistemas-dim: #2c5a60;
+    --dev: #d98f4f;
+    --dev-dim: #6b4a2c;
+    --ok: #5cb85c;
+    --danger: #d9534f;
+    --radius: 10px;
+    --font-display: 'Cabin', 'Trebuchet MS', sans-serif;
+    --font-body: 'Inter', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', 'Consolas', monospace;
+  }
+  @import url('https://fonts.googleapis.com/css2?family=Cabin:wght@600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap');
+
+  * { box-sizing: border-box; }
+  body {
+    margin:0; background: var(--bg); color: var(--text);
+    font-family: var(--font-body); min-height:100vh;
+  }
+  .app { max-width: 1400px; margin: 0 auto; padding: 20px 24px 60px; }
+
+  .topbar {
+    display:flex; align-items:center; justify-content:space-between;
+    margin-bottom: 20px; flex-wrap: wrap; gap: 12px;
+  }
+  .brand { display:flex; align-items:center; gap:12px; }
+  .brand-mark {
+    width:38px; height:38px; border-radius:9px;
+    background: linear-gradient(135deg, var(--sistemas), var(--dev));
+    display:flex; align-items:center; justify-content:center;
+    font-family: var(--font-mono); font-weight:700; font-size:13px; color:#0f1720;
+  }
+  .brand h1 { font-family: var(--font-display); font-size:19px; margin:0; letter-spacing:.2px;}
+  .brand span { font-size:12px; color: var(--text-dim); }
+
+  .tabs { display:flex; gap:6px; background: var(--panel); padding:5px; border-radius: 12px; border:1px solid var(--border); }
+  .tab-btn {
+    padding: 9px 18px; border-radius:8px; border:none; cursor:pointer;
+    font-family: var(--font-body); font-weight:600; font-size:13.5px;
+    background: transparent; color: var(--text-dim); transition: all .15s ease;
+  }
+  .tab-btn.active.sistemas { background: var(--sistemas); color:#08211f; }
+  .tab-btn.active.dev { background: var(--dev); color:#241304; }
+
+  .panel { display:none; }
+  .panel.active { display:block; animation: fadein .25s ease; }
+  @keyframes fadein { from{opacity:0; transform:translateY(4px);} to{opacity:1; transform:translateY(0);} }
+
+  .import-row {
+    display:flex; align-items:center; gap:14px; background: var(--panel);
+    border:1px solid var(--border); border-radius: var(--radius); padding: 14px 18px; margin-bottom:14px;
+    flex-wrap: wrap;
+  }
+  .import-row .accent-bar { width:4px; height:28px; border-radius:2px; flex-shrink:0; }
+  .sistemas-theme .accent-bar { background: var(--sistemas); }
+  .dev-theme .accent-bar { background: var(--dev); }
+  .closed-theme .accent-bar { background: var(--ok); }
+  .import-row .info { flex:1; min-width:200px; }
+  .import-row .info b { font-size:14px; display:block; }
+  .import-row .info small { color: var(--text-dim); font-size:12px; }
+  .file-btn {
+    position: relative; overflow:hidden; padding:9px 16px; border-radius:8px;
+    font-weight:600; font-size:13px; cursor:pointer; border:1px solid var(--border);
+    background: var(--panel-2); color: var(--text); display:inline-flex; align-items:center; gap:8px;
+    flex-shrink:0;
+  }
+  .sistemas-theme .file-btn:hover { border-color: var(--sistemas); color: var(--sistemas); }
+  .dev-theme .file-btn:hover { border-color: var(--dev); color: var(--dev); }
+  .closed-theme .file-btn:hover { border-color: var(--ok); color: var(--ok); }
+  .file-btn input { position:absolute; inset:0; opacity:0; cursor:pointer; }
+
+  .section-label {
+    display:flex; align-items:center; gap:8px; margin: 22px 0 10px; color: var(--text-dim);
+    font-family: var(--font-display); font-size:13px; text-transform:uppercase; letter-spacing:.5px;
+  }
+  .section-label::after { content:''; flex:1; height:1px; background: var(--border); }
+
+  .empty-state {
+    text-align:center; padding: 70px 20px; color: var(--text-dim);
+    border: 1px dashed var(--border); border-radius: var(--radius); background: var(--panel);
+  }
+  .empty-state.small { padding: 34px 20px; }
+  .empty-state .glyph { font-size:34px; margin-bottom:10px; opacity:.6; }
+  .empty-state.small .glyph { font-size:24px; margin-bottom:6px; }
+  .empty-state b { color: var(--text); display:block; margin-bottom:6px; font-size:15px;}
+
+  /* dashboard cards */
+  .stat-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(150px,1fr)); gap:12px; margin-bottom:20px; }
+  .stat-card { background: var(--panel); border:1px solid var(--border); border-radius: var(--radius); padding:16px 18px; }
+  .stat-card .num { font-family: var(--font-display); font-size:28px; font-weight:700; line-height:1; }
+  .stat-card .lbl { color: var(--text-dim); font-size:12px; margin-top:6px; text-transform:uppercase; letter-spacing:.4px; }
+  .stat-card.hero { border-color: var(--sistemas-dim); background: linear-gradient(135deg, var(--panel), var(--panel-2)); }
+  .stat-card.hero .num { color: var(--sistemas); }
+  .stat-card.hero-dev { border-color: var(--dev-dim); }
+  .stat-card.hero-dev .num { color: var(--dev); }
+  .stat-card.hero-ok { border-color: #2f5c3a; }
+  .stat-card.hero-ok .num { color: var(--ok); }
+
+  .grid-2 { display:grid; grid-template-columns: 1.3fr 1fr; gap:16px; margin-bottom:20px; }
+  @media (max-width: 900px){ .grid-2 { grid-template-columns: 1fr; } }
+
+  .card { background: var(--panel); border:1px solid var(--border); border-radius: var(--radius); padding:18px; }
+  .card h3 { font-family: var(--font-display); font-size:14px; margin:0 0 14px; text-transform:uppercase; letter-spacing:.5px; color: var(--text-dim); }
+  .card h3 .total-tag { float:right; text-transform:none; letter-spacing:0; font-size:12px; color: var(--text); background: var(--panel-2); padding:2px 9px; border-radius:10px; }
+
+  .tech-row { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+  .tech-row .name { width:150px; font-size:13px; font-weight:600; flex-shrink:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tech-row .bar-bg { flex:1; height:9px; background: var(--panel-2); border-radius:5px; overflow:hidden; }
+  .tech-row .bar-fill { height:100%; background: linear-gradient(90deg, var(--sistemas-dim), var(--sistemas)); border-radius:5px; }
+  .tech-row .bar-fill.dev { background: linear-gradient(90deg, var(--dev-dim), var(--dev)); }
+  .tech-row .bar-fill.closed { background: linear-gradient(90deg, #2f5c3a, var(--ok)); }
+  .tech-row .count { width:26px; text-align:right; font-family: var(--font-mono); font-size:13px; color: var(--text-dim); }
+
+  /* closed-per-tech TV cards */
+  .closed-grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(150px,1fr)); gap:12px; }
+  .closed-card {
+    background: var(--panel-2); border:1px solid #2f5c3a; border-radius: var(--radius);
+    padding:14px 16px; display:flex; flex-direction:column; align-items:flex-start; gap:2px;
+  }
+  .closed-card .cnum { font-family: var(--font-display); font-size:32px; font-weight:700; color: var(--ok); line-height:1; }
+  .closed-card .cname { font-size:13px; font-weight:600; color: var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+  .closed-card .clbl { font-size:10.5px; color: var(--text-dim); text-transform:uppercase; letter-spacing:.4px; }
+
+  .status-pill-row { display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--border); font-size:13px; }
+  .status-pill-row:last-child { border-bottom:none; }
+  .status-dot { width:8px; height:8px; border-radius:50%; display:inline-block; margin-right:8px; }
+
+  table { width:100%; border-collapse: collapse; font-size:13px; }
+  thead th {
+    text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.4px;
+    color: var(--text-dim); padding: 8px 10px; border-bottom:1px solid var(--border); position:sticky; top:0; background:var(--panel);
+  }
+  tbody td { padding: 10px 10px; border-bottom:1px solid var(--border); vertical-align: top; }
+  tbody tr:hover { background: var(--panel-2); }
+  .id-link { font-family: var(--font-mono); white-space:nowrap; text-decoration:none; color: var(--sistemas); font-weight:600; }
+  .id-link:hover { text-decoration: underline; }
+  .id-link.dev { color: var(--dev); }
+  .prio { display:inline-block; padding:2px 8px; border-radius:5px; font-size:11px; font-weight:600; }
+  .prio-alta, .prio-muito-alta { background:#5a2020; color:#ff9d9d; }
+  .prio-media { background:#5a4a20; color:#ffd98a; }
+  .prio-baixa { background:#1f4a35; color:#8ff0c0; }
+  .status-badge { display:inline-block; padding:3px 9px; border-radius:12px; font-size:11px; font-weight:600; white-space:nowrap; }
+  .desc-cell { max-width:340px; color: var(--text-dim); line-height:1.4; }
+  .desc-cell .titulo { color: var(--text); font-weight:600; display:block; margin-bottom:2px; }
+
+  .table-wrap { max-height: 560px; overflow:auto; border:1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+  .table-toolbar { display:flex; gap:10px; margin-bottom:12px; flex-wrap:wrap; align-items:center; }
+  .search-input {
+    flex:1; min-width:200px; background: var(--panel-2); border:1px solid var(--border); border-radius:8px;
+    padding:9px 12px; color: var(--text); font-size:13px;
+  }
+  select.filter-select, input.date-filter {
+    background: var(--panel-2); border:1px solid var(--border); border-radius:8px; color: var(--text);
+    padding:9px 10px; font-size:13px; font-family: var(--font-body);
+  }
+  input.date-filter { color-scheme: dark; }
+  .date-filter-group { display:flex; align-items:center; gap:6px; }
+  .date-filter-group span { font-size:11.5px; color: var(--text-dim); }
+
+  /* dev tab specifics */
+  .tech-input {
+    width:150px; background: var(--panel-2); border:1px solid var(--border); border-radius:6px;
+    padding:6px 8px; color: var(--text); font-size:12.5px;
+  }
+  .tech-input:focus { outline:none; border-color: var(--dev); }
+  .ok-check-wrap { display:flex; align-items:center; justify-content:center; gap:6px; }
+  .ok-check { width:20px; height:20px; accent-color: var(--ok); cursor:pointer; }
+  tr.row-done { opacity:.5; }
+  tr.row-done .titulo, tr.row-done .desc-cell { text-decoration: line-through; text-decoration-color: var(--text-dim); }
+
+  .progress-wrap { display:flex; align-items:center; gap:10px; }
+  .progress-track { flex:1; height:10px; background: var(--panel-2); border-radius:5px; overflow:hidden; }
+  .progress-fill { height:100%; background: linear-gradient(90deg, var(--dev-dim), var(--dev)); }
+
+  footer.hint { text-align:center; color: var(--text-dim); font-size:11.5px; margin-top:24px; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark">W</div>
+      <div>
+        <h1>Painel de Chamados WAP</h1>
+        <span>Importação diária &middot; GLPI</span>
+      </div>
+    </div>
+    <div class="tabs">
+      <button class="tab-btn active sistemas" id="tabBtnSistemas" onclick="switchTab('sistemas')">🖥️ Sistemas</button>
+      <button class="tab-btn dev" id="tabBtnDev" onclick="switchTab('dev')">🛠️ Desenvolvimento</button>
+    </div>
+  </div>
+
+  <!-- SISTEMAS PANEL -->
+  <div class="panel active" id="panelSistemas">
+    <div class="import-row sistemas-theme">
+      <div class="accent-bar"></div>
+      <div class="info">
+        <b>Importar CSV de Sistemas (chamados do dia)</b>
+        <small id="sistemasMeta">Nenhum arquivo importado ainda &middot; a importação substitui os dados do dia anterior</small>
+      </div>
+      <label class="file-btn">📂 Escolher CSV<input type="file" accept=".csv" onchange="handleImport(event,'sistemas')"></label>
+    </div>
+
+    <div class="import-row closed-theme">
+      <div class="accent-bar"></div>
+      <div class="info">
+        <b>Importar CSV de fechados (dia anterior) — Sistemas</b>
+        <small id="sistemasClosedMeta">Nenhum arquivo importado ainda</small>
+      </div>
+      <label class="file-btn">📂 Escolher CSV<input type="file" accept=".csv" onchange="handleImport(event,'sistemasClosed')"></label>
+    </div>
+    <div id="sistemasClosedContent" style="display:none; margin-bottom:20px;">
+      <div class="card">
+        <h3>Fechados no dia anterior por técnico <span class="total-tag" id="sistemasClosedTotalTag">0 no total</span></h3>
+        <div class="closed-grid" id="sistemasClosedChart"></div>
+      </div>
+    </div>
+
+    <div id="sistemasEmpty" class="empty-state">
+      <div class="glyph">📊</div>
+      <b>Nenhum dado carregado</b>
+      Importe o CSV exportado do GLPI (fila de Sistemas) para ver o dashboard do dia.
+    </div>
+
+    <div id="sistemasContent" style="display:none;">
+      <div class="stat-grid" id="sistemasStats"></div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Chamados por técnico</h3>
+          <div id="sistemasTechChart"></div>
+        </div>
+        <div class="card">
+          <h3>Por status</h3>
+          <div id="sistemasStatusList"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Lista de chamados</h3>
+        <div class="table-toolbar">
+          <input class="search-input" placeholder="Buscar por título, técnico, requerente..." oninput="renderSistemasTable()" id="sistemasSearch">
+          <select class="filter-select" id="sistemasTechFilter" onchange="renderSistemasTable()"><option value="">Todos os técnicos</option></select>
+          <select class="filter-select" id="sistemasStatusFilter" onchange="renderSistemasTable()"><option value="">Todos os status</option></select>
+          <div class="date-filter-group"><span>Abertura de</span><input type="date" class="date-filter" id="sistemasDateFrom" onchange="renderSistemasTable()"></div>
+          <div class="date-filter-group"><span>até</span><input type="date" class="date-filter" id="sistemasDateTo" onchange="renderSistemasTable()"></div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr>
+              <th>ID</th><th>Título / Descrição</th><th>Requerente</th><th>Técnico</th><th>Status</th><th>Prioridade</th><th>Abertura</th>
+            </tr></thead>
+            <tbody id="sistemasTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DEV PANEL -->
+  <div class="panel" id="panelDev">
+    <div class="import-row dev-theme">
+      <div class="accent-bar"></div>
+      <div class="info">
+        <b>Importar CSV de Desenvolvimento (chamados do dia)</b>
+        <small id="devMeta">Nenhum arquivo importado ainda &middot; ao reimportar, técnico e OK são reiniciados</small>
+      </div>
+      <label class="file-btn">📂 Escolher CSV<input type="file" accept=".csv" onchange="handleImport(event,'dev')"></label>
+    </div>
+
+    <div class="import-row closed-theme">
+      <div class="accent-bar"></div>
+      <div class="info">
+        <b>Importar CSV de fechados (dia anterior) — Desenvolvimento</b>
+        <small id="devClosedMeta">Nenhum arquivo importado ainda</small>
+      </div>
+      <label class="file-btn">📂 Escolher CSV<input type="file" accept=".csv" onchange="handleImport(event,'devClosed')"></label>
+    </div>
+    <div id="devClosedContent" style="display:none; margin-bottom:20px;">
+      <div class="card">
+        <h3>Fechados no dia anterior por técnico <span class="total-tag" id="devClosedTotalTag">0 no total</span></h3>
+        <div class="closed-grid" id="devClosedChart"></div>
+      </div>
+    </div>
+
+    <div id="devEmpty" class="empty-state">
+      <div class="glyph">🛠️</div>
+      <b>Nenhum dado carregado</b>
+      Importe o CSV exportado do GLPI (fila de Desenvolvimento) para vincular técnicos aos chamados.
+    </div>
+
+    <div id="devContent" style="display:none;">
+      <div class="stat-grid" id="devStats"></div>
+      <div class="card" style="margin-bottom:20px;">
+        <h3>Progresso do dia</h3>
+        <div class="progress-wrap">
+          <div class="progress-track"><div class="progress-fill" id="devProgressFill" style="width:0%"></div></div>
+          <span id="devProgressLabel" style="font-family:var(--font-mono); font-size:13px; color:var(--text-dim); white-space:nowrap;">0 / 0 OK</span>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Chamados</h3>
+        <div class="table-toolbar">
+          <input class="search-input" placeholder="Buscar por título, técnico, requerente..." oninput="renderDevTable()" id="devSearch">
+          <select class="filter-select" id="devOkFilter" onchange="renderDevTable()">
+            <option value="">Todos</option>
+            <option value="pending">Pendentes</option>
+            <option value="done">Concluídos (OK)</option>
+            <option value="unassigned">Sem técnico</option>
+          </select>
+          <div class="date-filter-group"><span>Abertura de</span><input type="date" class="date-filter" id="devDateFrom" onchange="renderDevTable()"></div>
+          <div class="date-filter-group"><span>até</span><input type="date" class="date-filter" id="devDateTo" onchange="renderDevTable()"></div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr>
+              <th>ID</th><th>Descrição resumida</th><th>Requerente</th><th>Prioridade</th><th>Abertura</th><th>Técnico dev.</th><th style="text-align:center;">OK</th>
+            </tr></thead>
+            <tbody id="devTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="hint">Os dados ficam somente nesta sessão do navegador. Reimporte os CSVs a cada dia de trabalho.</footer>
+</div>
+
+<script>
+let sistemasData = [];
+let devData = []; // {id, titulo, requerente, prioridade, status, descResumo, tecnico, ok}
+let sistemasClosedData = [];
+let devClosedData = [];
+
+const TICKET_URL_BASE = 'https://sd.wap.com.br/front/ticket.form.php?id=';
+
+function switchTab(tab){
+  document.getElementById('panelSistemas').classList.toggle('active', tab==='sistemas');
+  document.getElementById('panelDev').classList.toggle('active', tab==='dev');
+  document.getElementById('tabBtnSistemas').classList.toggle('active', tab==='sistemas');
+  document.getElementById('tabBtnDev').classList.toggle('active', tab==='dev');
+}
+
+function extractDescricao(raw){
+  if(!raw) return '';
+  const text = raw.toString();
+  const m = text.match(/(Descri[çc][ãa]o|Detalhes)\s*\n*\s*([\s\S]*?)(?:\t\t|$)/i);
+  let val = m && m[2] ? m[2].trim() : '';
+  if(!val) val = text.trim();
+  val = val.replace(/\s*\n\s*\n\s*/g,' ').replace(/\s+/g,' ').trim();
+  return val;
+}
+
+function findCol(row, candidates){
+  const keys = Object.keys(row);
+  for(const c of candidates){
+    const k = keys.find(k => k.trim().toLowerCase() === c.toLowerCase());
+    if(k) return row[k];
+  }
+  return '';
+}
+
+function parseCsvFile(file, callback){
+  Papa.parse(file, {
+    header: true,
+    delimiter: ';',
+    skipEmptyLines: true,
+    encoding: 'UTF-8',
+    complete: (results) => callback(results.data),
+    error: (err) => alert('Erro ao ler CSV: ' + err)
+  });
+}
+
+function normalizeRow(row){
+  return {
+    id: (findCol(row,['ID']) || '').toString().trim(),
+    titulo: findCol(row,['Título','Titulo']) || '(sem título)',
+    status: findCol(row,['Status']) || '',
+    abertura: findCol(row,['Data de abertura']) || '',
+    prioridade: findCol(row,['Prioridade']) || '',
+    requerente: findCol(row,['Requerente - Requerente','Requerente']) || '',
+    tecnicoGlpi: findCol(row,['Atribuído - Técnico','Atribuido - Tecnico']) || '',
+    categoria: findCol(row,['Categoria']) || '',
+    descRaw: findCol(row,['Descrição','Descricao']) || ''
+  };
+}
+
+// "11 909" -> "11909" ; "8 037" -> "8037"
+function ticketIdForUrl(id){
+  return (id || '').toString().replace(/\D/g,'');
+}
+function ticketLink(id, extraClass){
+  const num = ticketIdForUrl(id);
+  if(!num) return `#${escapeHtml(id)}`;
+  return `<a class="id-link ${extraClass||''}" href="${TICKET_URL_BASE}${num}" target="_blank" rel="noopener">#${escapeHtml(id)}</a>`;
+}
+
+// "30-07-2026 19:00" -> Date
+function parseAberturaDate(str){
+  if(!str) return null;
+  const m = str.toString().match(/(\d{2})-(\d{2})-(\d{4})/);
+  if(!m) return null;
+  return new Date(parseInt(m[3]), parseInt(m[2])-1, parseInt(m[1]));
+}
+
+function handleImport(evt, kind){
+  const file = evt.target.files[0];
+  if(!file) return;
+  parseCsvFile(file, (rows) => {
+    const parsed = rows.filter(r => r['ID'] && r['ID'].toString().trim() !== '').map(normalizeRow);
+
+    if(kind === 'sistemas'){
+      sistemasData = parsed;
+      document.getElementById('sistemasMeta').innerHTML = `<b style="color:var(--sistemas)">${parsed.length} chamados</b> importados de <b>${escapeHtml(file.name)}</b> em ${new Date().toLocaleString('pt-BR')}`;
+      document.getElementById('sistemasEmpty').style.display = 'none';
+      document.getElementById('sistemasContent').style.display = 'block';
+      renderSistemasDashboard();
+
+    } else if(kind === 'dev'){
+      devData = parsed.map(p => ({...p, descResumo: extractDescricao(p.descRaw), tecnico: '', ok: false}));
+      document.getElementById('devMeta').innerHTML = `<b style="color:var(--dev)">${parsed.length} chamados</b> importados de <b>${escapeHtml(file.name)}</b> em ${new Date().toLocaleString('pt-BR')}`;
+      document.getElementById('devEmpty').style.display = 'none';
+      document.getElementById('devContent').style.display = 'block';
+      renderDevDashboard();
+
+    } else if(kind === 'sistemasClosed'){
+      sistemasClosedData = parsed;
+      document.getElementById('sistemasClosedMeta').innerHTML = `<b style="color:var(--ok)">${parsed.length} chamados fechados</b> importados de <b>${escapeHtml(file.name)}</b> em ${new Date().toLocaleString('pt-BR')}`;
+      document.getElementById('sistemasClosedContent').style.display = 'block';
+      renderClosedChart(sistemasClosedData, 'sistemasClosedChart', 'sistemasClosedTotalTag');
+
+    } else if(kind === 'devClosed'){
+      devClosedData = parsed;
+      document.getElementById('devClosedMeta').innerHTML = `<b style="color:var(--ok)">${parsed.length} chamados fechados</b> importados de <b>${escapeHtml(file.name)}</b> em ${new Date().toLocaleString('pt-BR')}`;
+      document.getElementById('devClosedContent').style.display = 'block';
+      renderClosedChart(devClosedData, 'devClosedChart', 'devClosedTotalTag');
+    }
+  });
+}
+
+function priorityClass(p){
+  const s = (p||'').toLowerCase();
+  if(s.includes('muito alta') || s.includes('alta')) return 'prio-alta';
+  if(s.includes('média') || s.includes('media')) return 'prio-media';
+  if(s.includes('baixa')) return 'prio-baixa';
+  return 'prio-media';
+}
+
+function statusColor(status){
+  const s = (status||'').toLowerCase();
+  if(s.includes('novo')) return '#4fb3bf';
+  if(s.includes('pendente')) return '#d9a544';
+  if(s.includes('atendimento')) return '#7a9cd9';
+  if(s.includes('solucionado') || s.includes('fechado')) return '#5cb85c';
+  return '#8fa3b3';
+}
+
+/* ---------------- FECHADOS (comum a ambas abas) ---------------- */
+function renderClosedChart(data, chartElId, totalTagId){
+  const techCounts = {};
+  data.forEach(r => {
+    const t = r.tecnicoGlpi && r.tecnicoGlpi.trim() ? r.tecnicoGlpi.trim() : 'Não atribuído';
+    techCounts[t] = (techCounts[t]||0)+1;
+  });
+  const entries = Object.entries(techCounts).sort((a,b)=>b[1]-a[1]);
+  document.getElementById(totalTagId).textContent = `${data.length} no total`;
+  document.getElementById(chartElId).innerHTML = entries.map(([name,count]) => `
+    <div class="closed-card">
+      <span class="cnum">${count}</span>
+      <span class="cname" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
+      <span class="clbl">fechados</span>
+    </div>
+  `).join('') || `<div style="color:var(--text-dim); font-size:13px;">Nenhum chamado no arquivo.</div>`;
+}
+
+/* ---------------- SISTEMAS ---------------- */
+function renderSistemasDashboard(){
+  const total = sistemasData.length;
+  const techCounts = {};
+  const statusCounts = {};
+  sistemasData.forEach(r => {
+    const t = r.tecnicoGlpi && r.tecnicoGlpi.trim() ? r.tecnicoGlpi.trim() : 'Não atribuído';
+    techCounts[t] = (techCounts[t]||0)+1;
+    const s = r.status && r.status.trim() ? r.status.trim() : 'Sem status';
+    statusCounts[s] = (statusCounts[s]||0)+1;
+  });
+  const techEntries = Object.entries(techCounts).sort((a,b)=>b[1]-a[1]);
+  const naoAtribuidos = techCounts['Não atribuído'] || 0;
+
+  document.getElementById('sistemasStats').innerHTML = `
+    <div class="stat-card hero"><div class="num">${total}</div><div class="lbl">Total de chamados</div></div>
+    <div class="stat-card"><div class="num">${techEntries.filter(e=>e[0]!=='Não atribuído').length}</div><div class="lbl">Técnicos ativos</div></div>
+    <div class="stat-card"><div class="num">${naoAtribuidos}</div><div class="lbl">Sem técnico</div></div>
+    <div class="stat-card"><div class="num">${statusCounts['Novo']||0}</div><div class="lbl">Novos</div></div>
+  `;
+
+  const maxCount = Math.max(...techEntries.map(e=>e[1]), 1);
+  document.getElementById('sistemasTechChart').innerHTML = techEntries.map(([name,count]) => `
+    <div class="tech-row">
+      <div class="name" title="${escapeHtml(name)}">${escapeHtml(name)}</div>
+      <div class="bar-bg"><div class="bar-fill" style="width:${(count/maxCount*100)}%"></div></div>
+      <div class="count">${count}</div>
+    </div>
+  `).join('');
+
+  const statusEntries = Object.entries(statusCounts).sort((a,b)=>b[1]-a[1]);
+  document.getElementById('sistemasStatusList').innerHTML = statusEntries.map(([name,count]) => `
+    <div class="status-pill-row">
+      <span><span class="status-dot" style="background:${statusColor(name)}"></span>${escapeHtml(name)}</span>
+      <b>${count}</b>
+    </div>
+  `).join('');
+
+  const techFilter = document.getElementById('sistemasTechFilter');
+  techFilter.innerHTML = '<option value="">Todos os técnicos</option>' + techEntries.map(([n])=>`<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+  const statusFilter = document.getElementById('sistemasStatusFilter');
+  statusFilter.innerHTML = '<option value="">Todos os status</option>' + statusEntries.map(([n])=>`<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+
+  renderSistemasTable();
+}
+
+function renderSistemasTable(){
+  const search = (document.getElementById('sistemasSearch').value || '').toLowerCase();
+  const techF = document.getElementById('sistemasTechFilter').value;
+  const statusF = document.getElementById('sistemasStatusFilter').value;
+  const dateFrom = document.getElementById('sistemasDateFrom').value ? new Date(document.getElementById('sistemasDateFrom').value) : null;
+  const dateTo = document.getElementById('sistemasDateTo').value ? new Date(document.getElementById('sistemasDateTo').value) : null;
+
+  const rows = sistemasData.filter(r => {
+    const tech = r.tecnicoGlpi && r.tecnicoGlpi.trim() ? r.tecnicoGlpi.trim() : 'Não atribuído';
+    const status = r.status && r.status.trim() ? r.status.trim() : 'Sem status';
+    if(techF && tech !== techF) return false;
+    if(statusF && status !== statusF) return false;
+    if(dateFrom || dateTo){
+      const d = parseAberturaDate(r.abertura);
+      if(!d) return false;
+      if(dateFrom && d < dateFrom) return false;
+      if(dateTo && d > dateTo) return false;
+    }
+    if(search){
+      const hay = `${r.id} ${r.titulo} ${r.requerente} ${tech}`.toLowerCase();
+      if(!hay.includes(search)) return false;
+    }
+    return true;
+  });
+
+  document.getElementById('sistemasTbody').innerHTML = rows.map(r => {
+    const summary = extractDescricao(r.descRaw);
+    const tech = r.tecnicoGlpi && r.tecnicoGlpi.trim() ? r.tecnicoGlpi.trim() : '—';
+    return `<tr>
+      <td>${ticketLink(r.id)}</td>
+      <td class="desc-cell"><span class="titulo">${escapeHtml(r.titulo)}</span>${escapeHtml(truncate(summary,140))}</td>
+      <td>${escapeHtml(r.requerente)}</td>
+      <td>${escapeHtml(tech)}</td>
+      <td><span class="status-badge" style="background:${statusColor(r.status)}22; color:${statusColor(r.status)};">${escapeHtml(r.status)}</span></td>
+      <td><span class="prio ${priorityClass(r.prioridade)}">${escapeHtml(r.prioridade)}</span></td>
+      <td style="white-space:nowrap; color:var(--text-dim); font-size:12px;">${escapeHtml(r.abertura)}</td>
+    </tr>`;
+  }).join('') || `<tr><td colspan="7" style="text-align:center; color:var(--text-dim); padding:30px;">Nenhum chamado encontrado.</td></tr>`;
+}
+
+/* ---------------- DEV ---------------- */
+function renderDevDashboard(){
+  const total = devData.length;
+  document.getElementById('devStats').innerHTML = `
+    <div class="stat-card hero hero-dev"><div class="num">${total}</div><div class="lbl">Total de chamados</div></div>
+    <div class="stat-card"><div class="num" id="devStatAssigned">0</div><div class="lbl">Com técnico</div></div>
+    <div class="stat-card"><div class="num" id="devStatDone">0</div><div class="lbl">Concluídos</div></div>
+    <div class="stat-card"><div class="num" id="devStatPending">${total}</div><div class="lbl">Pendentes</div></div>
+  `;
+  renderDevTable();
+}
+
+function updateDevStats(){
+  const total = devData.length;
+  const assigned = devData.filter(d => d.tecnico && d.tecnico.trim()).length;
+  const done = devData.filter(d => d.ok).length;
+  const pending = total - done;
+  const elA = document.getElementById('devStatAssigned');
+  const elD = document.getElementById('devStatDone');
+  const elP = document.getElementById('devStatPending');
+  if(elA) elA.textContent = assigned;
+  if(elD) elD.textContent = done;
+  if(elP) elP.textContent = pending;
+  const pct = total ? Math.round(done/total*100) : 0;
+  document.getElementById('devProgressFill').style.width = pct + '%';
+  document.getElementById('devProgressLabel').textContent = `${done} / ${total} OK`;
+}
+
+function renderDevTable(){
+  const search = (document.getElementById('devSearch').value || '').toLowerCase();
+  const okF = document.getElementById('devOkFilter').value;
+  const dateFrom = document.getElementById('devDateFrom').value ? new Date(document.getElementById('devDateFrom').value) : null;
+  const dateTo = document.getElementById('devDateTo').value ? new Date(document.getElementById('devDateTo').value) : null;
+
+  const rows = devData.filter(d => {
+    if(okF === 'pending' && d.ok) return false;
+    if(okF === 'done' && !d.ok) return false;
+    if(okF === 'unassigned' && d.tecnico && d.tecnico.trim()) return false;
+    if(dateFrom || dateTo){
+      const dt = parseAberturaDate(d.abertura);
+      if(!dt) return false;
+      if(dateFrom && dt < dateFrom) return false;
+      if(dateTo && dt > dateTo) return false;
+    }
+    if(search){
+      const hay = `${d.id} ${d.titulo} ${d.requerente} ${d.tecnico}`.toLowerCase();
+      if(!hay.includes(search)) return false;
+    }
+    return true;
+  });
+
+  document.getElementById('devTbody').innerHTML = rows.map(d => `
+    <tr class="${d.ok ? 'row-done' : ''}" data-id="${d.id}">
+      <td>${ticketLink(d.id, 'dev')}</td>
+      <td class="desc-cell"><span class="titulo">${escapeHtml(d.titulo)}</span>${escapeHtml(truncate(d.descResumo,160))}</td>
+      <td>${escapeHtml(d.requerente)}</td>
+      <td><span class="prio ${priorityClass(d.prioridade)}">${escapeHtml(d.prioridade)}</span></td>
+      <td style="white-space:nowrap; color:var(--text-dim); font-size:12px;">${escapeHtml(d.abertura)}</td>
+      <td><input class="tech-input" placeholder="Nome do técnico" value="${escapeHtml(d.tecnico)}" onchange="setDevTech('${d.id}', this.value)"></td>
+      <td><div class="ok-check-wrap"><input type="checkbox" class="ok-check" ${d.ok?'checked':''} onchange="setDevOk('${d.id}', this.checked)"></div></td>
+    </tr>
+  `).join('') || `<tr><td colspan="7" style="text-align:center; color:var(--text-dim); padding:30px;">Nenhum chamado encontrado.</td></tr>`;
+
+  updateDevStats();
+}
+
+function setDevTech(id, value){
+  const item = devData.find(d => d.id === id);
+  if(item) item.tecnico = value;
+  updateDevStats();
+}
+function setDevOk(id, value){
+  const item = devData.find(d => d.id === id);
+  if(item) item.ok = value;
+  renderDevTable();
+}
+
+function truncate(str, n){
+  if(!str) return '';
+  return str.length > n ? str.slice(0,n).trim() + '…' : str;
+}
+function escapeHtml(str){
+  if(str === null || str === undefined) return '';
+  return str.toString()
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+</body>
+</html>
